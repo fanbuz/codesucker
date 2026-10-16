@@ -14,6 +14,96 @@ function isSameParty(owner: string, subject: string): boolean {
   return !!ownerKey && !!subjectKey && (ownerKey.includes(subjectKey) || subjectKey.includes(ownerKey));
 }
 
+/** 版本号：V/v 加数字（前面不是字母，避免 IPv6、Dev2），或带点的纯数字（1.0、0.4.0） */
+const VERSION_PATTERN = /(?<![A-Za-z])[Vv]\s?\d+(?:\.\d+)*(?!\.?\d)|(?<![\d.])\d+(?:\.\d+)+(?!\.?\d)/g;
+
+/** 拆出页眉中的软件名称与最后一个版本号；全角字符先按 NFKC 归一 */
+export function splitTitle(title: string): { name: string; version: string | null } {
+  const normalized = title.normalize('NFKC').trim();
+  const last = [...normalized.matchAll(VERSION_PATTERN)].at(-1);
+  if (!last || last.index === undefined) return { name: normalized, version: null };
+  const name = (normalized.slice(0, last.index) + normalized.slice(last.index + last[0].length)).trim();
+  return { name, version: last[0] };
+}
+
+function startsWithLines(pageLines: string[], fileLines: string[]): boolean {
+  const n = Math.min(pageLines.length, fileLines.length);
+  for (let i = 0; i < n; i++) if (pageLines[i] !== fileLines[i]) return false;
+  return true;
+}
+
+function endsWithLines(pageLines: string[], fileLines: string[]): boolean {
+  const n = Math.min(pageLines.length, fileLines.length);
+  for (let i = 1; i <= n; i++) if (pageLines[pageLines.length - i] !== fileLines[fileLines.length - i]) return false;
+  return true;
+}
+
+/** 以闭合括号/标签、分隔符或续接运算符开头的行，单独出现在页首时难以阅读 */
+const FRAGMENT_START = /^\s*(?:[)\]},;:.?]|<\/|&&|\|\||$)/;
+
+function boundaryItems(files: CleanedFile[], selection: Selection): AuditItem[] {
+  const { pages } = selection;
+  const nonEmpty = files.filter((file) => file.lines.length > 0);
+  const firstFile = nonEmpty[0];
+  const lastFile = nonEmpty[nonEmpty.length - 1];
+  const firstPage = pages[0];
+  const lastPage = pages[pages.length - 1];
+  const items: AuditItem[] = [];
+
+  const headOk = firstPage.startFile === firstFile.entry.name && startsWithLines(firstPage.lines, firstFile.lines);
+  const tailOk = lastPage.endFile === lastFile.entry.name && endsWithLines(lastPage.lines, lastFile.lines);
+  if (headOk && tailOk) {
+    items.push({
+      status: 'pass', name: '首页起于文件开头、末页止于文件结尾',
+      detail: `第 1 页从「${firstFile.entry.relPath}」第 1 行开始，第 ${lastPage.no} 页止于「${lastFile.entry.relPath}」最后一行`,
+    });
+  } else {
+    const broken = headOk ? lastFile : firstFile;
+    items.push({
+      status: 'fail', name: headOk ? '末页未止于文件结尾' : '首页未起于文件开头',
+      detail: headOk
+        ? `第 ${lastPage.no} 页的末行与「${lastFile.entry.relPath}」的最后一行不一致，请重新处理后再校验`
+        : `第 1 页的首行与「${firstFile.entry.relPath}」的第 1 行不一致，请重新处理后再校验`,
+      location: { file: broken.entry.relPath },
+    });
+  }
+
+  if (!selection.truncated || selection.splitAfterPage === null) return items;
+
+  // 后段起点：由分页结果反推清洗后的流位置，再与源文件逐行对照
+  const backPages = pages.slice(selection.splitAfterPage);
+  const backLines = backPages.reduce((sum, page) => sum + page.lines.length, 0);
+  let offset = selection.totalLines - backLines;
+  let backFile: CleanedFile | undefined;
+  for (const file of files) {
+    if (offset < file.lines.length) { backFile = file; break; }
+    offset -= file.lines.length;
+  }
+  const backPage = backPages[0];
+  const firstLine = backPage?.lines[0];
+  if (!backPage || !backFile || backFile.lines[offset] !== firstLine) {
+    items.push({
+      status: 'fail', name: '后段起点与清洗结果不一致',
+      detail: `第 ${selection.splitAfterPage + 1} 页的首行无法在清洗结果中定位，请重新处理后再校验`,
+    });
+  } else if (offset === 0) {
+    items.push({
+      status: 'pass', name: `第 ${backPage.no} 页起于文件开头`,
+      detail: `后段从「${backFile.entry.relPath}」第 1 行开始；第 ${selection.splitAfterPage}/${backPage.no} 页间为前后段分界（规范允许不连续）`,
+    });
+  } else {
+    const preview = firstLine!.trim() === '' ? '（空行）' : `「${firstLine!.trim().slice(0, 40)}」`;
+    items.push({
+      status: 'warn',
+      name: FRAGMENT_START.test(firstLine!) ? `第 ${backPage.no} 页首行疑似语句残片` : `第 ${backPage.no} 页从文件中间开始`,
+      detail: `后段从「${backFile.entry.relPath}」清洗后第 ${offset + 1} 行开始，首行为${preview}。` +
+        '规范允许前后段不连续，请在预览中确认该页起始行完整易读',
+      location: { file: backFile.entry.relPath },
+    });
+  }
+  return items;
+}
+
 export function audit(
   files: CleanedFile[],
   selection: Selection,
@@ -23,13 +113,19 @@ export function audit(
   const { pages } = selection;
   const lpp = config.linesPerPage;
 
-  // 1. 页眉（软件名称）
+  // 1. 页眉（软件全称+版本号）：只核对结构，无法读取申请表，不宣称一致
+  const header = splitTitle(config.title);
   if (!config.title.trim()) {
     items.push({ status: 'fail', name: '缺少软件全称+版本号', detail: '页眉为空会被直接退回，请在「清洗与排版」中填写，须与申请表完全一致' });
-  } else if (!/[vV]?\d/.test(config.title)) {
-    items.push({ status: 'warn', name: '软件名称未包含版本号', detail: `「${config.title}」中未检测到版本号（如 V1.0），申请表与页眉需一致` });
+  } else if (!/\p{L}/u.test(header.name)) {
+    items.push({ status: 'fail', name: '页眉缺少软件名称', detail: `「${config.title}」中只有版本号，页眉须为软件全称+版本号，并与申请表完全一致` });
+  } else if (!header.version) {
+    items.push({ status: 'warn', name: '页眉未检测到版本号', detail: `「${config.title}」中未检测到 V1.0、1.0.0 这类版本号；页眉须为软件全称+版本号，并与申请表完全一致` });
   } else {
-    items.push({ status: 'pass', name: '页眉与软件名称一致', detail: `页眉「${config.title}」将逐页出现，与申请表保持一致即可` });
+    items.push({
+      status: 'pass', name: '页眉包含软件名称与版本号',
+      detail: `识别到名称「${header.name}」、版本号「${header.version}」。本工具无法读取申请表，请逐字核对页眉与申请表一致`,
+    });
   }
 
   const hasCodeContent = files.some((file) => file.lines.length > 0)
@@ -60,12 +156,8 @@ export function audit(
       items.push({ status: 'pass', name: '末页行数满足 2/3 要求', detail: `末页 ${last.lines.length} 行` });
     }
 
-    // 4. 首末页模块边界（由截取策略保证，明示给用户）
-    items.push({
-      status: 'pass', name: '首页为模块开头、末页为模块结尾',
-      detail: `第 1 页起于 ${pages[0].startFile}，第 ${pages.length} 页止于 ${last.endFile}` +
-        (selection.truncated ? `；第 ${selection.splitAfterPage}/${selection.splitAfterPage! + 1} 页间为前后段分界（规范允许不连续）` : ''),
-    });
+    // 4. 首末页与后段起点：按清洗结果逐行核对文件边界，不做语法层面的模块判断
+    items.push(...boundaryItems(files, selection));
   }
 
   // 5. 空行残留
