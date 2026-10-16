@@ -38,6 +38,12 @@ export default function Step3Clean() {
               </div>
             )}
           </div>
+          <div>
+            <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 7 }}>著作权人成立日期 <span style={{ fontWeight: 400, color: 'var(--text3)' }}>选填</span></div>
+            <input className="cs-input" type="date" value={s.foundedDate} max="9999-12-31" aria-label="著作权人成立日期"
+              onChange={(e) => s.set({ foundedDate: e.target.value })} />
+            <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 5 }}>已纳入文件的修改时间早于此日期时会提示准备《前期开发说明》</div>
+          </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             {TOGGLES.map((t) => {

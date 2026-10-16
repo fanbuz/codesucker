@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { CONFIG_SCHEMA_VERSION, RULES_VERSION, type ThirdPartyRiskReport } from '@codesucker/core';
-import { DEFAULT_PROJECT_CLEAN, type ProjectConfigValues } from '../shared/project-config';
+import { DEFAULT_PROJECT_CLEAN, isCalendarDate, type ProjectConfigValues } from '../shared/project-config';
 import { sanitizeThirdPartyRiskPreference } from './third-party-risk-sidecar';
 import { validateProjectRoot, type ProjectRootSnapshot } from './project-file';
 
@@ -54,6 +54,7 @@ export function sanitizeProjectConfigValues(
   return {
     ...(typeof values.title === 'string' ? { title: values.title } : {}),
     ...(typeof values.owner === 'string' ? { owner: values.owner } : {}),
+    ...(isCalendarDate(values.foundedDate) ? { foundedDate: values.foundedDate } : {}),
     ...(values.sortMode === 'entry' || values.sortMode === 'mtime' || values.sortMode === 'manual'
       ? { sortMode: values.sortMode } : {}),
     ...(order ? { order } : {}),
@@ -79,7 +80,7 @@ export function decodeProjectConfig(
     return { config: null, status: 'unsupported', warning: `项目配置来自更新版本（schema ${schema}），请升级 CodeSucker；当前版本不会覆盖该配置` };
   }
   const config = sanitizeProjectConfigValues(report, parsed, knownRelPaths);
-  const fields = ['title', 'owner', 'sortMode', 'order', 'excludedRelPaths', 'clean', 'fmtDocx', 'fmtTxt', 'outDir', 'thirdPartyRisk'] as const;
+  const fields = ['title', 'owner', 'foundedDate', 'sortMode', 'order', 'excludedRelPaths', 'clean', 'fmtDocx', 'fmtTxt', 'outDir', 'thirdPartyRisk'] as const;
   const adjusted = fields.some((key) => parsed[key] !== undefined && !isDeepStrictEqual(parsed[key], config[key]));
   const warnings = [
     ...(schema === undefined ? [`检测到旧版项目配置，将在下次保存时升级到 schema ${CONFIG_SCHEMA_VERSION}`] : []),

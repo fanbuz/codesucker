@@ -56,7 +56,7 @@ export default function App() {
     if (!s.root || !s.scanSessionId) { toast('请先导入并完成扫描'); return; }
     try {
       await window.cs.saveConfig(s.root, s.scanSessionId, {
-        title: s.swName, owner: s.owner, sortMode: s.sortMode,
+        title: s.swName, owner: s.owner, foundedDate: s.foundedDate || undefined, sortMode: s.sortMode,
         order: s.order, excludedRelPaths: s.files.filter((f) => !f.included).map((f) => f.relPath),
         clean: s.clean, fmtDocx: s.fmtDocx, fmtTxt: s.fmtTxt, outDir: s.outDir,
         ...(s.thirdPartyRiskReport ? {

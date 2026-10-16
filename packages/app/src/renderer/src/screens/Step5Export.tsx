@@ -10,7 +10,7 @@ export default function Step5Export() {
   const p = s.processData;
   const [expanded, setExpanded] = useState<number | null>(null);
 
-  useEffect(() => { runProcess(); }, [s.swName, s.owner]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { runProcess(); }, [s.swName, s.owner, s.foundedDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const audit = p?.audit ?? [];
   const passN = audit.filter((a) => a.status === 'pass').length;
@@ -41,6 +41,7 @@ export default function Step5Export() {
         orderedRelPaths: orderedIncluded(s).map((f) => f.relPath),
         title: s.swName,
         owner: s.owner || undefined,
+        foundedDate: s.foundedDate || undefined,
         clean: cleanOptions(s.clean),
         outDir: s.outDir || `${s.root}/软著申报`,
         formats: { docx: s.fmtDocx, txt: s.fmtTxt },

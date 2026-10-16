@@ -23,7 +23,7 @@ const save = (value: unknown) => saveProjectConfig(snapshot, report, value, know
 const load = () => loadProjectConfig(root, report, known);
 const tempFiles = () => fs.readdirSync(root).filter((name) => name.endsWith('.tmp'));
 const legal = {
-  title: '测试软件 V1.0', owner: '测试公司', sortMode: 'manual',
+  title: '测试软件 V1.0', owner: '测试公司', foundedDate: '2020-03-15', sortMode: 'manual',
   order: ['src/second.ts', 'src/main.ts'], excludedRelPaths: ['src/main.ts'],
   clean: { removeComments: false, removeBlankLines: true, maskSensitive: false, wrapLongLines: true },
   fmtDocx: false, fmtTxt: true, outDir: path.join(os.tmpdir(), 'user-selected-output'),
@@ -97,7 +97,7 @@ async function main() {
     assert.equal(decodeProjectConfig({ schemaVersion: 1, clean: { wrapLongLines: true, maskSensitive: true, removeBlankLines: true, removeComments: true } }, report, known).status, 'current', '字段排列顺序不应使合法配置被误报为无效');
     assert.equal(decodeProjectConfig({ schemaVersion: 1, unknown: 'ignored' }, report, known).status, 'current');
     const malformed = {
-      schemaVersion: 1, title: 123, owner: [], sortMode: 'wrong', fmtDocx: 'false', fmtTxt: 0,
+      schemaVersion: 1, title: 123, owner: [], foundedDate: '2020-02-30', sortMode: 'wrong', fmtDocx: 'false', fmtTxt: 0,
       order: ['src/main.ts', '../outside.ts', '/outside.ts', 'C:\\secret.ts', 'src/main.ts', 'missing.ts'],
       excludedRelPaths: 'src/main.ts', clean: { maskSensitive: false, removeComments: 'false' },
       outDir: 'bad\0path', thirdPartyRisk: { rulesVersion: 'old', keptFindingIds: ['unknown'] }, unknown: true,
@@ -115,6 +115,8 @@ async function main() {
     assert.deepEqual(validState.order, legal.order);
     assert.deepEqual(validState.clean, legal.clean);
     assert.equal(validState.outDir, legal.outDir, '工程外导出目录仍合法');
+    assert.equal(validState.foundedDate, legal.foundedDate, '成立日期应随项目配置恢复');
+    assert.equal(restored.foundedDate, '', '不存在的日期不得恢复到界面');
     assert.equal(validState.files.find((file) => file.relPath === 'src/main.ts')?.included, false);
 
     for (const schemaVersion of [1.5, 999.5, 0, -1, '2']) {

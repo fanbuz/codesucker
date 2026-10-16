@@ -112,6 +112,7 @@ interface State {
   sortMode: 'entry' | 'mtime' | 'manual';
   swName: string;
   owner: string;
+  foundedDate: string;
   clean: CleanToggles;
   layoutOpen: boolean;
   processData: ProcessData | null;
@@ -157,6 +158,7 @@ export const useStore = create<State>((set) => ({
   sortMode: 'entry',
   swName: '',
   owner: '',
+  foundedDate: '',
   clean: DEFAULT_CLEAN,
   layoutOpen: false,
   processData: null,
@@ -338,6 +340,7 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
     let sortMode: State['sortMode'];
     let swName: string;
     let owner: string;
+    let foundedDate: string;
     let clean: CleanToggles;
     let fmtDocx: boolean;
     let fmtTxt: boolean;
@@ -351,6 +354,7 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
       sortMode = previous.sortMode;
       swName = previous.swName;
       owner = previous.owner;
+      foundedDate = previous.foundedDate;
       clean = previous.clean;
       fmtDocx = previous.fmtDocx;
       fmtTxt = previous.fmtTxt;
@@ -371,6 +375,7 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
       sortMode = config?.sortMode ?? 'entry';
       swName = config?.title ?? '';
       owner = config?.owner ?? '';
+      foundedDate = config?.foundedDate ?? '';
       clean = config?.clean ?? DEFAULT_CLEAN;
       fmtDocx = config?.fmtDocx ?? true;
       fmtTxt = config?.fmtTxt ?? false;
@@ -402,6 +407,7 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
       sortMode,
       swName,
       owner,
+      foundedDate,
       clean,
       fmtDocx,
       fmtTxt,
@@ -460,6 +466,7 @@ export async function runProcess(): Promise<ProcessData | null> {
       orderedRelPaths: orderedIncluded(s).map((f) => f.relPath),
       title: s.swName,
       owner: s.owner || undefined,
+      foundedDate: s.foundedDate || undefined,
       clean: cleanOptions(s.clean),
     }, jobId)) as ProcessData;
     if (useStore.getState().activeJobId !== jobId || data.scanSessionId !== scanSessionId) return null;

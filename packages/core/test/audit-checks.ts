@@ -127,4 +127,13 @@ const tamperedBack: Selection = {
 };
 assert.equal(find(audit(midFiles, tamperedBack, config('测试系统V1.0', 2)), '后段起点与清洗结果不一致')?.status, 'fail');
 
+// —— 成立日期：修改时间只作线索，通过和警告都要如实说明 ——
+const foundedOf = (foundedDate: string | undefined) => audit(small, smallSelection, { ...config('测试系统V1.0'), foundedDate })
+  .find((item) => item.name.includes('成立日期'));
+assert.equal(foundedOf(undefined), undefined, '未填写成立日期时不输出该项');
+assert.equal(foundedOf('2000-01-01')?.status, 'pass');
+assert.match(foundedOf('2000-01-01')!.detail, /不能单独证明开发时间/);
+assert.equal(foundedOf('2999-01-01')?.status, 'warn');
+assert.equal(foundedOf('not-a-date'), undefined, '无效日期不参与判断');
+
 console.log('✅ audit-checks 全部通过');

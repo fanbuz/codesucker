@@ -40,6 +40,7 @@ import {
   writeThirdPartyRiskSidecar,
   type ThirdPartyRiskPreference,
 } from './third-party-risk-sidecar';
+import { isCalendarDate } from '../shared/project-config';
 
 interface ScanSnapshot {
   rootSnapshot: ProjectRootSnapshot;
@@ -175,7 +176,7 @@ function buildConfig(payload: ProcessPayload): ProjectConfig {
     root: payload.root,
     title: payload.title,
     owner: payload.owner,
-    foundedDate: payload.foundedDate,
+    foundedDate: isCalendarDate(payload.foundedDate) ? payload.foundedDate : undefined,
     extensions: DEFAULT_EXTENSIONS,
     excludes: DEFAULT_EXCLUDES,
     sortMode: 'manual',

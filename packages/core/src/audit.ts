@@ -192,11 +192,16 @@ export function audit(
     }
   }
 
-  // 7. 文件时间早于成立日期
-  if (config.foundedDate) {
-    const founded = new Date(config.foundedDate).getTime();
+  // 7. 文件时间早于成立日期：修改时间会因复制、git 检出而变化，只作线索
+  const founded = config.foundedDate ? new Date(config.foundedDate).getTime() : Number.NaN;
+  if (!Number.isNaN(founded)) {
     const early = files.filter((f) => f.entry.included && f.entry.mtimeMs < founded);
-    if (early.length > 0) {
+    if (early.length === 0) {
+      items.push({
+        status: 'pass', name: '未发现修改时间早于成立日期的文件',
+        detail: `已纳入文件的修改时间均不早于 ${config.foundedDate}；修改时间会因复制、git 检出而改变，不能单独证明开发时间`,
+      });
+    } else {
       items.push({
         status: 'warn', name: `${early.length} 个文件修改时间早于成立日期`,
         detail: `${early.slice(0, 3).map((f) => f.entry.name).join('、')} 等文件早于 ${config.foundedDate}，如存在前期开发行为需提交《前期开发说明》`,
