@@ -240,6 +240,15 @@ export function completeFileOrder(
   return result;
 }
 
+/** 把顺序中第 from 项移到第 to 位；越界或原地不动时返回原顺序的副本 */
+export function moveOrderItem(order: readonly string[], from: number, to: number): string[] {
+  const next = [...order];
+  if (from === to || from < 0 || to < 0 || from >= next.length || to >= next.length) return next;
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+}
+
 export function reorderIncludedPaths(fullOrder: readonly string[], includedOrder: readonly string[]): string[] {
   const includedPaths = new Set(includedOrder);
   const fullPaths = new Set(fullOrder);

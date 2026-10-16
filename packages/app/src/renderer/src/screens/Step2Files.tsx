@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, useTransition } from 'react';
-import { completeFileOrder, orderedIncluded, reorderIncludedPaths, toast, useStore, type FileRow } from '../store';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { completeFileOrder, moveOrderItem, orderedIncluded, reorderIncludedPaths, toast, useStore, type FileRow } from '../store';
 import { unlockStep } from '../wizard-progress';
 import {
   aggregateStats, compositionCells, includeOnlyExtension, rankExtensionStats,
@@ -17,6 +17,9 @@ import { excludeThirdPartyFinding, keepThirdPartyFinding } from '../third-party-
 import type { ThirdPartyRiskFinding } from '@codesucker/core';
 
 const FILE_TREE_SEARCH_DEBOUNCE_MS = 180;
+/** 拖拽到列表上下边缘这一距离内时自动滚动 */
+const ORDER_AUTOSCROLL_EDGE_PX = 56;
+const ORDER_AUTOSCROLL_MAX_SPEED = 18;
 
 const LANG_COLORS: Record<string, [string, string]> = {
   KT: ['#7c5cff', 'rgba(124,92,255,.12)'], JAVA: ['#e76f51', 'rgba(231,111,81,.12)'],
@@ -108,7 +111,12 @@ function FileTreeNode({ node, depth, expandedDirectories, onToggleExpanded, onTo
 
 export default function Step2Files() {
   const s = useStore();
-  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  // 拖拽期间只在本地预览顺序，松手落在列表内才写入 store；Esc 或拖出列表即取消
+  const [dragOrder, setDragOrder] = useState<string[] | null>(null);
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const droppedRef = useRef(false);
+  const orderListRef = useRef<HTMLDivElement>(null);
+  const autoScrollRef = useRef({ speed: 0, frame: 0 });
   const [statScope, setStatScope] = useState<StatScope>('included');
   const [statMetric, setStatMetric] = useState<StatMetric>('rawLines');
   const [showAllTypes, setShowAllTypes] = useState(false);
@@ -270,14 +278,79 @@ export default function Step2Files() {
     s.set({ sortMode: mode, order: base.filter((r) => byRel.has(r)), processData: null });
   };
 
-  const onDragOver = (i: number) => (e: React.DragEvent) => {
+  const orderRows = dragOrder
+    ? dragOrder.map((relPath) => byRel.get(relPath)).filter((f): f is FileRow => !!f)
+    : included;
+
+  const commitIncludedOrder = (paths: string[]) => {
+    if (paths.every((relPath, i) => relPath === included[i]?.relPath)) return;
+    s.set({ order: reorderIncludedPaths(s.order, paths), sortMode: 'manual', processData: null });
+  };
+
+  const moveIncluded = (from: number, to: number) => {
+    commitIncludedOrder(moveOrderItem(included.map((f) => f.relPath), from, to));
+  };
+
+  const stopAutoScroll = () => {
+    cancelAnimationFrame(autoScrollRef.current.frame);
+    autoScrollRef.current = { speed: 0, frame: 0 };
+  };
+
+  useEffect(() => stopAutoScroll, []);
+
+  const runAutoScroll = () => {
+    const list = orderListRef.current;
+    const { speed } = autoScrollRef.current;
+    if (!list || speed === 0) { autoScrollRef.current.frame = 0; return; }
+    list.scrollTop += speed;
+    autoScrollRef.current.frame = requestAnimationFrame(runAutoScroll);
+  };
+
+  const onRowDragStart = (relPath: string) => (e: React.DragEvent) => {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', relPath);
+    droppedRef.current = false;
+    setDragOrder(included.map((f) => f.relPath));
+    setDragPath(relPath);
+  };
+
+  const onRowDragOver = (i: number) => (e: React.DragEvent) => {
+    if (!dragOrder || !dragPath) return;
+    const from = dragOrder.indexOf(dragPath);
+    if (from !== i) setDragOrder(moveOrderItem(dragOrder, from, i));
+  };
+
+  const onListDragOver = (e: React.DragEvent) => {
+    const list = orderListRef.current;
+    if (!dragPath || !list) return;
     e.preventDefault();
-    if (dragIdx === null || dragIdx === i) return;
-    const arr = included.map((f) => f.relPath);
-    const [it] = arr.splice(dragIdx, 1);
-    arr.splice(i, 0, it);
-    setDragIdx(i);
-    s.set({ order: reorderIncludedPaths(s.order, arr), sortMode: 'manual', processData: null });
+    e.dataTransfer.dropEffect = 'move';
+    const rect = list.getBoundingClientRect();
+    const intoTop = rect.top + ORDER_AUTOSCROLL_EDGE_PX - e.clientY;
+    const intoBottom = e.clientY - (rect.bottom - ORDER_AUTOSCROLL_EDGE_PX);
+    const depth = intoTop > 0 ? -intoTop : intoBottom > 0 ? intoBottom : 0;
+    autoScrollRef.current.speed = Math.round((depth / ORDER_AUTOSCROLL_EDGE_PX) * ORDER_AUTOSCROLL_MAX_SPEED);
+    if (autoScrollRef.current.speed !== 0 && autoScrollRef.current.frame === 0) {
+      autoScrollRef.current.frame = requestAnimationFrame(runAutoScroll);
+    }
+  };
+
+  const onListDragLeave = (e: React.DragEvent) => {
+    if (!orderListRef.current?.contains(e.relatedTarget as Node | null)) autoScrollRef.current.speed = 0;
+  };
+
+  const onListDrop = (e: React.DragEvent) => {
+    if (!dragPath) return;
+    e.preventDefault();
+    droppedRef.current = true;
+  };
+
+  const onRowDragEnd = () => {
+    stopAutoScroll();
+    if (droppedRef.current && dragOrder) commitIncludedOrder(dragOrder);
+    droppedRef.current = false;
+    setDragOrder(null);
+    setDragPath(null);
   };
 
   const ring = 2 * Math.PI * 26;
@@ -337,8 +410,8 @@ export default function Step2Files() {
       {/* 有序列表 */}
       <div className="step2-order-panel">
         <div className="step2-order-header">
-          <div className="step2-order-header__title" title="已纳入文件顺序 · 拖拽调整">
-            已纳入文件顺序 <span>· 拖拽调整</span>
+          <div className="step2-order-header__title" title="已纳入文件顺序 · 拖拽调整，或悬停某行后移到首位/末位">
+            已纳入文件顺序 <span>· 拖拽或悬停置顶</span>
           </div>
           <div className="step2-segmented" aria-label="文件排序方式">
             {([['entry', '入口优先', '入口优先（推荐）'], ['mtime', '修改时间', '按修改时间排序'], ['manual', '手动', '手动排序']] as const).map(([id, label, title]) => {
@@ -349,19 +422,39 @@ export default function Step2Files() {
             })}
           </div>
         </div>
-        <div className="step2-order-list">
-          {included.map((f, i) => (
-            <div key={f.relPath} draggable className="step2-order-row"
-              onDragStart={() => setDragIdx(i)} onDragOver={onDragOver(i)} onDragEnd={() => setDragIdx(null)}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', background: 'var(--panel)', border: `1px solid ${dragIdx === i ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 9, cursor: 'grab', boxShadow: 'var(--shadow)', opacity: dragIdx === i ? 0.55 : 1 }}>
-              <svg width="10" height="14" viewBox="0 0 10 14" style={{ flex: 'none', color: 'var(--text3)' }}>{[3, 7, 11].map((y) => [3, 7].map((x) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.2" fill="currentColor" />))}</svg>
-              <span style={{ width: 20, fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--mono)', textAlign: 'right' }}>{i + 1}</span>
-              <span style={{ fontSize: 12.5, fontFamily: 'var(--mono)', fontWeight: 500, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.name}</span>
-              {i === 0 && <span className="step2-order-row__badge" style={{ fontSize: 11, color: 'var(--accent)', background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', padding: '1px 7px', borderRadius: 5, fontWeight: 500 }}>📌 首页起点</span>}
-              {i === included.length - 1 && <span className="step2-order-row__badge" style={{ fontSize: 11, color: 'var(--green)', background: 'var(--green-soft)', padding: '1px 7px', borderRadius: 5, fontWeight: 500 }}>🏁 末页终点</span>}
-              <span className="step2-order-row__lines" style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--mono)' }}>{f.rawLines} 行</span>
-            </div>
-          ))}
+        <div className="step2-order-list" ref={orderListRef}
+          onDragOver={onListDragOver} onDragLeave={onListDragLeave} onDrop={onListDrop}>
+          {orderRows.map((f, i) => {
+            const dragging = dragPath === f.relPath;
+            const dir = f.relPath.slice(0, f.relPath.length - f.name.length).replace(/[\\/]$/, '');
+            return (
+              <div key={f.relPath} draggable className="step2-order-row" title={f.relPath}
+                onDragStart={onRowDragStart(f.relPath)} onDragOver={onRowDragOver(i)} onDragEnd={onRowDragEnd}
+                style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', background: 'var(--panel)', border: `1px solid ${dragging ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 9, cursor: 'grab', boxShadow: 'var(--shadow)', opacity: dragging ? 0.55 : 1 }}>
+                <svg width="10" height="14" viewBox="0 0 10 14" style={{ flex: 'none', color: 'var(--text3)' }}>{[3, 7, 11].map((y) => [3, 7].map((x) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.2" fill="currentColor" />))}</svg>
+                <span style={{ width: 20, fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--mono)', textAlign: 'right' }}>{i + 1}</span>
+                <span className="step2-order-row__path">
+                  <span className="step2-order-row__name">{f.name}</span>
+                  {dir && <span className="step2-order-row__dir">{dir}</span>}
+                </span>
+                {i === 0 && <span className="step2-order-row__badge" style={{ fontSize: 11, color: 'var(--accent)', background: 'var(--accent-soft)', border: '1px solid var(--accent-line)', padding: '1px 7px', borderRadius: 5, fontWeight: 500 }}>📌 首页起点</span>}
+                {i === orderRows.length - 1 && <span className="step2-order-row__badge" style={{ fontSize: 11, color: 'var(--green)', background: 'var(--green-soft)', padding: '1px 7px', borderRadius: 5, fontWeight: 500 }}>🏁 末页终点</span>}
+                {!dragOrder && orderRows.length > 1 && (
+                  <span className="step2-order-row__actions">
+                    <button type="button" className="step2-order-row__action" disabled={i === 0}
+                      title="移到首位（首页起点）" aria-label={`把 ${f.relPath} 移到首位`} onClick={() => moveIncluded(i, 0)}>
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1.5h8M6 10.5V4M3.2 6.8 6 4l2.8 2.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </button>
+                    <button type="button" className="step2-order-row__action" disabled={i === orderRows.length - 1}
+                      title="移到末位（末页终点）" aria-label={`把 ${f.relPath} 移到末位`} onClick={() => moveIncluded(i, orderRows.length - 1)}>
+                      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 10.5h8M6 1.5V8M3.2 5.2 6 8l2.8-2.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    </button>
+                  </span>
+                )}
+                <span className="step2-order-row__lines" style={{ fontSize: 11, color: 'var(--text3)', fontFamily: 'var(--mono)' }}>{f.rawLines} 行</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
