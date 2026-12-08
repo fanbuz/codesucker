@@ -4,7 +4,7 @@ export {
   decodeSource, langOf, entryScore, countLines, countTextLines, MAX_FILE_BYTES, SourceDecodeError,
   type DiscoverAsyncOptions, type DiscoverResult, type FileCandidate,
 } from './discover.ts';
-export { annotate, cleanFile, extractAttributions, wrapLine } from './clean.ts';
+export { annotate, charWidth, cleanFile, displayWidth, extractAttributions, wrapLine } from './clean.ts';
 export { select } from './select.ts';
 export { renderDocx, renderTxt, renderTxtAsync, type RenderOptions } from './render.ts';
 export { audit } from './audit.ts';

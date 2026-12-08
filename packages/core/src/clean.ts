@@ -122,22 +122,102 @@ function maskLine(line: string): { text: string; masked: boolean } {
   return { text: out, masked };
 }
 
-/** 半角宽度折行：CJK 字符按 2 计 */
+const ZWJ = 0x200d;
+
+/** 不占宽度：组合音标、零宽字符、方向控制符、变体选择符等 */
+function isZeroWidth(cp: number): boolean {
+  return (cp >= 0x0300 && cp <= 0x036f)
+    || (cp >= 0x1ab0 && cp <= 0x1aff)
+    || (cp >= 0x1dc0 && cp <= 0x1dff)
+    || (cp >= 0x200b && cp <= 0x200f)
+    || (cp >= 0x2028 && cp <= 0x202e)
+    || (cp >= 0x2060 && cp <= 0x206f)
+    || (cp >= 0x20d0 && cp <= 0x20ff)
+    || (cp >= 0xfe00 && cp <= 0xfe0f)
+    || (cp >= 0xfe20 && cp <= 0xfe2f)
+    || cp === 0xfeff
+    || (cp >= 0xe0100 && cp <= 0xe01ef);
+}
+
+/** 宋体中按全角显示的 Latin-1 符号（× ÷ · ° ± § ¨ ´ ¶） */
+const FULL_WIDTH_LATIN1 = new Set([0xa7, 0xa8, 0xb0, 0xb1, 0xb4, 0xb6, 0xb7, 0xd7, 0xf7]);
+
+/**
+ * 按导出字体（宋体）估算单个码点的半角宽度。宁可高估：高估只会多折一行，
+ * 低估会让 Word 自动回绕，导致单页超过 50 行。
+ */
+export function charWidth(cp: number): 0 | 1 | 2 {
+  if (isZeroWidth(cp)) return 0;
+  if (cp < 0x80) return 1;
+  if (FULL_WIDTH_LATIN1.has(cp)) return 2;
+  // 宋体（GB2312）中的希腊、西里尔字母为全角
+  if ((cp >= 0x0391 && cp <= 0x03c9) || (cp >= 0x0401 && cp <= 0x0451)) return 2;
+  // 谚文字母
+  if (cp >= 0x1100 && cp <= 0x115f) return 2;
+  // 通用标点、货币、字母式符号、数字形式、箭头、数学符号、制表符、几何图形、杂项符号（“”…—①→✅⚠ 等）
+  if (cp >= 0x2000 && cp <= 0x2bff) return 2;
+  // CJK 及之后的全角区、兼容区；代理对（Emoji 等）一律按全角
+  if (cp >= 0x2e80) return 2;
+  return 1;
+}
+
+export function displayWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) width += charWidth(ch.codePointAt(0)!);
+  return width;
+}
+
+const BREAK_AFTER = new Set([' ', '\t', ',', ';', '(', '[', '{', '，', '；', '、', '。', '：', '（']);
+const BINARY_OPERATORS = new Set(['+', '-', '*', '/', '%', '=', '&', '|', '<', '>', '?', ':', '^']);
+
+/** 在 chars[at] 之前断开是否可读：前一字符后可断，或 chars[at] 是运算符的开头 */
+function isReadableBreak(chars: readonly string[], at: number): boolean {
+  const prev = chars[at - 1];
+  if (BREAK_AFTER.has(prev)) return true;
+  return BINARY_OPERATORS.has(chars[at]) && !BINARY_OPERATORS.has(prev);
+}
+
+/** 不在组合字符或 ZWJ 序列中间断开 */
+function canBreakBefore(codePoints: readonly number[], at: number): boolean {
+  return !isZeroWidth(codePoints[at]) && codePoints[at - 1] !== ZWJ;
+}
+
+/**
+ * 半角宽度折行：每段估算宽度不超过 maxWidth，拼接后与原文完全一致。
+ * 超宽时在接近上限的尾部窗口内优先选择空白、标点之后或二元运算符之前断开，窗口内没有可用断点再硬折断。
+ */
 export function wrapLine(line: string, maxWidth: number): string[] {
+  // 每个 UTF-16 码元最多贡献宽度 2；纯可打印 ASCII 每字符宽度 1
+  if (line.length * 2 <= maxWidth || (line.length <= maxWidth && /^[\x20-\x7e]*$/.test(line))) return [line];
+  const chars = [...line];
+  const codePoints = chars.map((ch) => ch.codePointAt(0)!);
+  const widths = codePoints.map(charWidth);
+  const window = Math.max(8, Math.floor(maxWidth / 4));
   const out: string[] = [];
-  let cur = '';
-  let w = 0;
-  for (const ch of line) {
-    const cw = ch.charCodeAt(0) > 0x2e7f ? 2 : 1;
-    if (w + cw > maxWidth && cur !== '') {
-      out.push(cur);
-      cur = '';
-      w = 0;
+  let start = 0;
+  while (start < chars.length) {
+    // 贪心找到宽度上限内的最远位置（零宽字符随前一字符留在本段）
+    let end = start;
+    let width = 0;
+    while (end < chars.length && width + widths[end] <= maxWidth) width += widths[end++];
+    if (end === chars.length) {
+      out.push(chars.slice(start).join(''));
+      break;
     }
-    cur += ch;
-    w += cw;
+    if (end === start) end = start + 1; // 单字符宽于上限时也要前进
+    let hard = end;
+    while (hard > start + 1 && !canBreakBefore(codePoints, hard)) hard--;
+    let cut = hard;
+    let tail = 0; // 在 at 处断开时需要挪到下一段的宽度
+    for (let at = hard; at > start; at--) {
+      if (at < hard) tail += widths[at];
+      if (tail > window) break;
+      if (canBreakBefore(codePoints, at) && isReadableBreak(chars, at)) { cut = at; break; }
+    }
+    out.push(chars.slice(start, cut).join(''));
+    start = cut;
   }
-  if (cur !== '' || out.length === 0) out.push(cur);
+  if (out.length === 0) out.push('');
   return out;
 }
 
