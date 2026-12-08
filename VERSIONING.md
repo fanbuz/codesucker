@@ -167,7 +167,7 @@ gh workflow run release.yml --repo fanbuz/codesucker --ref <branch>
 
 ## 当前版本
 
-源码当前产品版本为 `0.5.3`。正式发布以 `v0.5.3` tag 和对应 GitHub Release 为准；仅修改源码中的版本字段不代表已经发布。
+源码当前产品版本为 `0.6.0`。正式发布以 `v0.6.0` tag 和对应 GitHub Release 为准；仅修改源码中的版本字段不代表已经发布。
 
 ## 应用内更新
 

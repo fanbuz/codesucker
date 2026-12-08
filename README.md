@@ -43,9 +43,9 @@ CodeSucker 把常见的软件著作权源程序材料规则整理成一套本地
 
 | 系统 | 架构 | 安装包 |
 |---|---|---|
-| macOS | Apple Silicon（M 系列芯片） | `CodeSucker-0.5.3-mac-arm64.dmg` |
-| macOS | Intel | `CodeSucker-0.5.3-mac-x64.dmg` |
-| Windows | x64 | `CodeSucker-0.5.3-win-x64.exe` |
+| macOS | Apple Silicon（M 系列芯片） | `CodeSucker-0.6.0-mac-arm64.dmg` |
+| macOS | Intel | `CodeSucker-0.6.0-mac-x64.dmg` |
+| Windows | x64 | `CodeSucker-0.6.0-win-x64.exe` |
 
 每个 Release 同时提供 `SHA256SUMS.txt`，可用于核对下载文件是否完整。
 
@@ -193,7 +193,8 @@ scripts/    图标生成等工具脚本
 - [x] **v0.5.0**：扫描文件状态与跳过原因全链路可见 · UTF-16/CR 换行可靠处理 · 本地第三方代码风险提示与处理摘要
 - [x] **v0.5.1**：第三方代码线索入口移入统计区 · 普通署名不再误报第三方线索 · 明确运行时不使用任何 LLM
 - [x] **v0.5.3**：macOS 完整 ad hoc 临时签名 · 应用内下载、验签与重启安装 · 更新失败恢复及平台升级验证
-- [ ] **后续版本**：多目录导入 · 成立日期输入 · 自定义脱敏规则 · 校验项一键修复 · Linux 安装包 · macOS Developer ID 正式签名与公证 · CLI 版本
+- [x] **v0.6.0**：首末页边界、页眉结构与成立日期如实校验 · 混排标点与 Emoji 折行宽度修正 · 文件一键置顶/置底与入口优先同目录聚拢排序
+- [ ] **后续版本**：多目录导入 · 自定义脱敏规则 · 校验项一键修复 · Linux 安装包 · macOS Developer ID 正式签名与公证 · CLI 版本
 - [ ] **V3**：用户手册/设计说明书模板化生成 · 例外交存模式（黑斜线覆盖）· 多申报主体管理
 
 ## 版本与发布
