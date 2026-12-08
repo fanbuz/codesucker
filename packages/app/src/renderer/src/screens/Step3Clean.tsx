@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { foundedDateIssue, localCalendarDate } from '@codesucker/core/project-config';
 import { runProcess, useStore, type CleanToggles } from '../store';
 import { unlockStep } from '../wizard-progress';
 
@@ -14,6 +15,9 @@ export default function Step3Clean() {
   const p = s.processData;
   const attributionSummary = p?.attributionSummary;
   const progress = s.jobProgress?.jobKind === 'process' ? s.jobProgress : null;
+
+  const today = localCalendarDate();
+  const foundedIssue = foundedDateIssue(s.foundedDate, today);
 
   useEffect(() => { runProcess(); }, [s.clean]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -40,9 +44,12 @@ export default function Step3Clean() {
           </div>
           <div>
             <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 7 }}>著作权人成立日期 <span style={{ fontWeight: 400, color: 'var(--text3)' }}>选填</span></div>
-            <input className="cs-input" type="date" value={s.foundedDate} max="9999-12-31" aria-label="著作权人成立日期"
+            <input className="cs-input" type="date" value={s.foundedDate} max={today} aria-label="著作权人成立日期"
+              aria-invalid={foundedIssue ? true : undefined} aria-describedby="founded-date-hint"
               onChange={(e) => s.set({ foundedDate: e.target.value })} />
-            <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 5 }}>已纳入文件的修改时间早于此日期时会提示准备《前期开发说明》</div>
+            {foundedIssue
+              ? <div id="founded-date-hint" role="alert" style={{ fontSize: 11, color: 'var(--red)', marginTop: 5 }}>{foundedIssue}，修正前不参与校验与保存</div>
+              : <div id="founded-date-hint" style={{ fontSize: 11, color: 'var(--text3)', marginTop: 5 }}>已纳入文件的修改时间早于此日期时会提示准备《前期开发说明》</div>}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

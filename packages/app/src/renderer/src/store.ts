@@ -1,11 +1,13 @@
-import { DEFAULT_PROJECT_CLEAN, type ProjectCleanToggles, type ProjectConfigValues } from '../../shared/project-config';
+import {
+  applySavedProjectConfig, DEFAULT_PROJECT_CLEAN, effectiveFoundedDate, restoreKeptFindingIds,
+  type ProjectCleanToggles, type ProjectConfigValues,
+} from '@codesucker/core/project-config';
 import { create } from 'zustand';
 import type { ThirdPartyRiskReport } from '@codesucker/core';
 import type { UpdateCheckResult } from '../../shared/update-types';
 import { mergeRescannedFiles } from './scan-project-state';
 import { canStartScan } from './scan-guard';
 import { LatestRequestGuard } from './latest-request-guard';
-import { restoreKeptFindingIds } from './third-party-risk-state';
 
 export interface FileRow {
   relPath: string; name: string; ext: string; lang: string;
@@ -364,23 +366,10 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
         keptFindingIds: previous.keptThirdPartyRiskFindingIds,
       });
     } else {
-      const config = result.savedConfig;
-      const excluded = new Set(config?.excludedRelPaths ?? []);
-      files = result.files.map((file) => ({ ...file, included: !excluded.has(file.relPath) }));
-      const known = new Set(files.map((file) => file.relPath));
-      const configuredOrder = (config?.order ?? []).filter((relPath) => known.has(relPath));
-      const fallback = config?.sortMode === 'mtime' ? result.mtimeOrder : result.entryOrder;
-      order = [...configuredOrder];
-      for (const relPath of fallback) if (!order.includes(relPath)) order.push(relPath);
-      sortMode = config?.sortMode ?? 'entry';
-      swName = config?.title ?? '';
-      owner = config?.owner ?? '';
-      foundedDate = config?.foundedDate ?? '';
-      clean = config?.clean ?? DEFAULT_CLEAN;
-      fmtDocx = config?.fmtDocx ?? true;
-      fmtTxt = config?.fmtTxt ?? false;
-      outDir = config?.outDir ?? '';
-      keptThirdPartyRiskFindingIds = restoreKeptFindingIds(result.thirdPartyRisk, config?.thirdPartyRisk);
+      ({
+        files, order, sortMode, title: swName, owner, foundedDate, clean, fmtDocx, fmtTxt, outDir,
+        keptThirdPartyRiskFindingIds,
+      } = applySavedProjectConfig(result, result.savedConfig));
     }
 
     current.set({
@@ -466,7 +455,7 @@ export async function runProcess(): Promise<ProcessData | null> {
       orderedRelPaths: orderedIncluded(s).map((f) => f.relPath),
       title: s.swName,
       owner: s.owner || undefined,
-      foundedDate: s.foundedDate || undefined,
+      foundedDate: effectiveFoundedDate(s.foundedDate),
       clean: cleanOptions(s.clean),
     }, jobId)) as ProcessData;
     if (useStore.getState().activeJobId !== jobId || data.scanSessionId !== scanSessionId) return null;

@@ -9,6 +9,7 @@ export { select } from './select.ts';
 export { renderDocx, renderTxt, renderTxtAsync, type RenderOptions } from './render.ts';
 export { audit } from './audit.ts';
 export { CONFIG_SCHEMA_VERSION, RULES_VERSION, THIRD_PARTY_RULES_VERSION } from './version.ts';
+export * from './project-config.ts';
 export { analyzeThirdPartyRisks, analyzeThirdPartyRisksWithSnapshot } from './third-party/analyze.ts';
 export type {
   ThirdPartyAnalysisDiagnostic, ThirdPartyAnalysisDiagnosticCode, ThirdPartyAnalysisOptions,

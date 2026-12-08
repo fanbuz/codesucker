@@ -70,6 +70,10 @@ const headerPass = headerOf('测试系统V1.0');
 assert.equal(headerPass.status, 'pass');
 assert.equal(headerPass.name, '页眉包含软件名称与版本号');
 assert.match(headerPass.detail, /无法读取申请表/, '通过时也要提示人工核对申请表');
+const digitNamePass = headerOf('3D打印管理系统V1.0');
+assert.equal(digitNamePass.status, 'pass', '名称含数字但结尾有版本号时应通过');
+assert.match(digitNamePass.detail, /3D打印管理系统/);
+assert.match(digitNamePass.detail, /无法读取申请表/);
 assert.ok(!audit(small, smallSelection, config('测试系统V1.0')).some((item) => item.name.includes('一致') && item.status === 'pass'),
   '不能宣称页眉与申请表一致');
 

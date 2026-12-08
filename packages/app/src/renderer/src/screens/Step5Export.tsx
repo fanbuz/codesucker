@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { effectiveFoundedDate } from '@codesucker/core/project-config';
 import {
   cleanOptions, createJobId, isCancellation, orderedIncluded, refreshRecent, runProcess, toast, useStore,
 } from '../store';
@@ -41,7 +42,7 @@ export default function Step5Export() {
         orderedRelPaths: orderedIncluded(s).map((f) => f.relPath),
         title: s.swName,
         owner: s.owner || undefined,
-        foundedDate: s.foundedDate || undefined,
+        foundedDate: effectiveFoundedDate(s.foundedDate),
         clean: cleanOptions(s.clean),
         outDir: s.outDir || `${s.root}/软著申报`,
         formats: { docx: s.fmtDocx, txt: s.fmtTxt },
