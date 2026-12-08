@@ -179,6 +179,14 @@ input,button{font-family:inherit}
 .step2-order-list{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;gap:6px;overflow:auto;padding:12px 16px}
 .step2-order-row{min-width:0}
 .step2-order-row__badge,.step2-order-row__lines{flex:none;white-space:nowrap}
+.step2-order-row__path{display:flex;flex:1;min-width:0;align-items:baseline;gap:7px;overflow:hidden;white-space:nowrap}
+.step2-order-row__name{flex:0 1 auto;min-width:0;overflow:hidden;font-family:var(--mono);font-size:12.5px;font-weight:500;text-overflow:ellipsis}
+.step2-order-row__dir{flex:1 1 0;min-width:0;overflow:hidden;color:var(--text3);font-family:var(--mono);font-size:11px;text-overflow:ellipsis}
+.step2-order-row__actions{display:flex;flex:none;gap:2px;opacity:0;transition:opacity .12s}
+.step2-order-row:hover .step2-order-row__actions,.step2-order-row:focus-within .step2-order-row__actions{opacity:1}
+.step2-order-row__action{display:grid;width:24px;height:22px;place-items:center;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--text3);cursor:pointer}
+.step2-order-row__action:hover:not(:disabled){border-color:var(--border);background:var(--panel2);color:var(--accent)}
+.step2-order-row__action:disabled{cursor:default;opacity:.35}
 
 .third-party-clue-summary{display:grid;width:100%;min-width:0;min-height:68px;flex:none;grid-template-columns:27px minmax(0,1fr) auto;align-items:center;gap:9px;padding:9px 10px;border:1px solid color-mix(in srgb,var(--orange) 30%,var(--border));border-radius:9px;background:color-mix(in srgb,var(--orange-soft) 56%,var(--panel));color:var(--text);text-align:left;cursor:pointer}
 .third-party-clue-summary.is-empty,.third-party-clue-summary.is-resolved{border-color:color-mix(in srgb,var(--green) 28%,var(--border));background:color-mix(in srgb,var(--green-soft) 60%,var(--panel))}

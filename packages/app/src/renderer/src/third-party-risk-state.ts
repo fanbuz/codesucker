@@ -9,10 +9,7 @@ export interface SelectableRiskFile {
   included: boolean;
 }
 
-export interface StoredThirdPartyRiskPreference {
-  rulesVersion?: string;
-  keptFindingIds?: string[];
-}
+export { restoreKeptFindingIds, type StoredThirdPartyRiskPreference } from '@codesucker/core/project-config';
 
 export const THIRD_PARTY_FINDINGS_PAGE_SIZE = 100;
 
@@ -43,15 +40,6 @@ export function thirdPartyFindingPage<T>(
   const start = pageIndex * safePageSize;
   const end = Math.min(start + safePageSize, items.length);
   return { items: items.slice(start, end), pageIndex, pageCount, start, end };
-}
-
-export function restoreKeptFindingIds(
-  report: ThirdPartyRiskReport,
-  stored: StoredThirdPartyRiskPreference | null | undefined,
-): string[] {
-  if (stored?.rulesVersion !== report.rulesVersion || !Array.isArray(stored.keptFindingIds)) return [];
-  const valid = new Set(report.findings.map((finding) => finding.id));
-  return [...new Set(stored.keptFindingIds.filter((id) => valid.has(id)))].sort();
 }
 
 export function thirdPartyFindingStatus(

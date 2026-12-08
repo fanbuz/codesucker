@@ -5,7 +5,7 @@ import {
   scopeTotals, setExtensionIncluded, statValue, summarizeFileTypes,
 } from '../src/renderer/src/file-type-stats.ts';
 import {
-  completeFileOrder, orderedIncluded, reorderIncludedPaths, type FileRow,
+  completeFileOrder, moveOrderItem, orderedIncluded, reorderIncludedPaths, type FileRow,
 } from '../src/renderer/src/store.ts';
 
 const files = [
@@ -127,6 +127,18 @@ assert.deepEqual(
   reorderIncludedPaths(manualOrder, ['src/App.java', 'src/Service.java']),
   ['src/App.java', 'src/app.xml', 'src/Service.java'],
   '筛选状态下拖拽时应保留隐藏路径并只重排已纳入文件',
+);
+const longOrder = ['a.ts', 'b.ts', 'c.ts', 'd.ts'];
+assert.deepEqual(moveOrderItem(longOrder, 3, 0), ['d.ts', 'a.ts', 'b.ts', 'c.ts'], '置顶应把末项移到首位');
+assert.deepEqual(moveOrderItem(longOrder, 0, 3), ['b.ts', 'c.ts', 'd.ts', 'a.ts'], '置底应把首项移到末位');
+assert.deepEqual(moveOrderItem(longOrder, 1, 2), ['a.ts', 'c.ts', 'b.ts', 'd.ts'], '相邻拖拽应交换位置');
+assert.deepEqual(moveOrderItem(longOrder, 2, 2), longOrder, '原地不动时顺序不变');
+assert.deepEqual(moveOrderItem(longOrder, -1, 0), longOrder, '越界时顺序不变');
+assert.notEqual(moveOrderItem(longOrder, 1, 1), longOrder, '应返回副本，避免直接修改 store 中的数组');
+assert.deepEqual(
+  reorderIncludedPaths(manualOrder, moveOrderItem(['src/Service.java', 'src/App.java'], 1, 0)),
+  ['src/App.java', 'src/app.xml', 'src/Service.java'],
+  '筛选状态下置顶也只重排已纳入文件，隐藏路径保持原位',
 );
 const restoredSelection = setExtensionIncluded(exportSelection, 'xml', true);
 assert.deepEqual(

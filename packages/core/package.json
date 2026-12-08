@@ -5,9 +5,13 @@
   "type": "module",
   "main": "src/index.ts",
   "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./project-config": "./src/project-config.ts"
+  },
   "scripts": {
     "build": "tsc --noEmit",
-    "test": "tsx test/smoke.ts && tsx test/attribution.ts && tsx test/multiline-strings.ts && tsx test/language-compat.ts && tsx test/empty-result.ts && tsx test/release-matrix.ts && tsx test/async-pipeline.ts && tsx test/scan-reliability.ts && tsx test/exclude-rules.ts && tsx test/third-party-risk.ts && tsx test/real-projects-isolation.ts",
+    "test": "tsx test/smoke.ts && tsx test/attribution.ts && tsx test/audit-checks.ts && tsx test/project-config.ts && tsx test/sort-order.ts && tsx test/wrap-width.ts && tsx test/multiline-strings.ts && tsx test/language-compat.ts && tsx test/empty-result.ts && tsx test/release-matrix.ts && tsx test/async-pipeline.ts && tsx test/scan-reliability.ts && tsx test/exclude-rules.ts && tsx test/third-party-risk.ts && tsx test/real-projects-isolation.ts",
     "test:real-projects": "tsx test/real-projects.ts"
   },
   "dependencies": {

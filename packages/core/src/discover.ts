@@ -27,6 +27,7 @@ const LANG_BY_EXT: Record<string, string> = {
 };
 
 const ENTRY_PATTERNS = [
+  /^\w+Application\.(java|kt)$/,
   /^main\./i, /^index\./i, /^app\./i, /^application\./i,
   /main\.(c|cpp|go|rs|py|java|kt|swift|dart)$/i,
   /^(App|Application|MainActivity|Program|Startup)\./,
@@ -1011,19 +1012,70 @@ export function countLines(buf: Buffer, extension?: string): number {
   return countTextLines(decodeSource(buf, extension).text);
 }
 
-/** 入口优先排序：入口文件在前，其余按目录深度和路径稳定排序 */
+/** 构建工具包装脚本：不是业务源码，入口优先时排在普通源码之后 */
+const BUILD_WRAPPER_NAMES = new Set(['mvnw', 'mvnw.cmd', 'gradlew', 'gradlew.bat']);
+
+/** 辅助目录中的入口（渲染进程、预加载、测试、示例、脚本等）排在主程序入口之后 */
+const SECONDARY_ENTRY_DIRS = new Set([
+  'renderer', 'preload', 'test', 'tests', '__tests__', 'spec', 'specs', 'example', 'examples',
+  'demo', 'demos', 'sample', 'samples', 'doc', 'docs', 'script', 'scripts', 'tool', 'tools',
+  'mock', 'mocks', 'fixture', 'fixtures', 'benchmark', 'benchmarks',
+]);
+
+function directorySegments(relPath: string): string[] {
+  return relPath.split('/').slice(0, -1);
+}
+
+/** 0：位于 main 主程序目录；1：普通目录；2：辅助目录 */
+function entryDirectoryRank(relPath: string): number {
+  const dirs = directorySegments(relPath).map((segment) => segment.toLowerCase());
+  if (dirs.some((segment) => SECONDARY_ENTRY_DIRS.has(segment))) return 2;
+  return dirs.includes('main') ? 0 : 1;
+}
+
+/** 目录树先序：同目录文件连续排列，父目录的文件先于子目录 */
+function compareTreeOrder(a: FileEntry, b: FileEntry): number {
+  const da = directorySegments(a.relPath);
+  const db = directorySegments(b.relPath);
+  for (let i = 0; i < Math.min(da.length, db.length); i++) {
+    if (da[i] !== db[i]) return da[i].localeCompare(db[i]);
+  }
+  if (da.length !== db.length) return da.length - db.length;
+  return a.name.localeCompare(b.name);
+}
+
+function entryGroup(file: FileEntry): number {
+  if (BUILD_WRAPPER_NAMES.has(file.name.toLowerCase())) return 2;
+  return file.entryScore > 0 ? 0 : 1;
+}
+
+/**
+ * 入口优先排序：
+ * 1. 入口文件在前：主程序目录（含 main 段）优先、辅助目录（renderer、test 等）靠后，再按入口规则次序、目录深度
+ * 2. 普通源码按目录树先序聚拢，同一包/目录内连续
+ * 3. 构建工具包装脚本（mvnw、gradlew 等）最后
+ * mtime 模式只按修改时间排序。
+ */
 export function sortFiles(files: FileEntry[], mode: 'entry' | 'mtime'): FileEntry[] {
   const arr = [...files];
   if (mode === 'mtime') {
     arr.sort((a, b) => a.mtimeMs - b.mtimeMs);
-  } else {
-    arr.sort((a, b) => {
-      if (a.entryScore !== b.entryScore) return b.entryScore === 0 ? -1 : a.entryScore === 0 ? 1 : a.entryScore - b.entryScore;
-      const da = a.relPath.split('/').length;
-      const db = b.relPath.split('/').length;
-      if (da !== db) return da - db;
-      return a.relPath.localeCompare(b.relPath);
-    });
+    return arr;
   }
+  arr.sort((a, b) => {
+    const ga = entryGroup(a);
+    const gb = entryGroup(b);
+    if (ga !== gb) return ga - gb;
+    if (ga === 0) {
+      const ra = entryDirectoryRank(a.relPath);
+      const rb = entryDirectoryRank(b.relPath);
+      if (ra !== rb) return ra - rb;
+      if (a.entryScore !== b.entryScore) return a.entryScore - b.entryScore;
+      const depth = a.relPath.split('/').length - b.relPath.split('/').length;
+      if (depth !== 0) return depth;
+      return a.relPath.localeCompare(b.relPath);
+    }
+    return compareTreeOrder(a, b);
+  });
   return arr;
 }

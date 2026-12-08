@@ -1,11 +1,13 @@
-import { DEFAULT_PROJECT_CLEAN, type ProjectCleanToggles, type ProjectConfigValues } from '../../shared/project-config';
+import {
+  applySavedProjectConfig, DEFAULT_PROJECT_CLEAN, effectiveFoundedDate, restoreKeptFindingIds,
+  type ProjectCleanToggles, type ProjectConfigValues,
+} from '@codesucker/core/project-config';
 import { create } from 'zustand';
 import type { ThirdPartyRiskReport } from '@codesucker/core';
 import type { UpdateCheckResult } from '../../shared/update-types';
 import { mergeRescannedFiles } from './scan-project-state';
 import { canStartScan } from './scan-guard';
 import { LatestRequestGuard } from './latest-request-guard';
-import { restoreKeptFindingIds } from './third-party-risk-state';
 
 export interface FileRow {
   relPath: string; name: string; ext: string; lang: string;
@@ -112,6 +114,7 @@ interface State {
   sortMode: 'entry' | 'mtime' | 'manual';
   swName: string;
   owner: string;
+  foundedDate: string;
   clean: CleanToggles;
   layoutOpen: boolean;
   processData: ProcessData | null;
@@ -157,6 +160,7 @@ export const useStore = create<State>((set) => ({
   sortMode: 'entry',
   swName: '',
   owner: '',
+  foundedDate: '',
   clean: DEFAULT_CLEAN,
   layoutOpen: false,
   processData: null,
@@ -238,6 +242,15 @@ export function completeFileOrder(
     }
   }
   return result;
+}
+
+/** 把顺序中第 from 项移到第 to 位；越界或原地不动时返回原顺序的副本 */
+export function moveOrderItem(order: readonly string[], from: number, to: number): string[] {
+  const next = [...order];
+  if (from === to || from < 0 || to < 0 || from >= next.length || to >= next.length) return next;
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
 }
 
 export function reorderIncludedPaths(fullOrder: readonly string[], includedOrder: readonly string[]): string[] {
@@ -329,6 +342,7 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
     let sortMode: State['sortMode'];
     let swName: string;
     let owner: string;
+    let foundedDate: string;
     let clean: CleanToggles;
     let fmtDocx: boolean;
     let fmtTxt: boolean;
@@ -342,6 +356,7 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
       sortMode = previous.sortMode;
       swName = previous.swName;
       owner = previous.owner;
+      foundedDate = previous.foundedDate;
       clean = previous.clean;
       fmtDocx = previous.fmtDocx;
       fmtTxt = previous.fmtTxt;
@@ -351,22 +366,10 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
         keptFindingIds: previous.keptThirdPartyRiskFindingIds,
       });
     } else {
-      const config = result.savedConfig;
-      const excluded = new Set(config?.excludedRelPaths ?? []);
-      files = result.files.map((file) => ({ ...file, included: !excluded.has(file.relPath) }));
-      const known = new Set(files.map((file) => file.relPath));
-      const configuredOrder = (config?.order ?? []).filter((relPath) => known.has(relPath));
-      const fallback = config?.sortMode === 'mtime' ? result.mtimeOrder : result.entryOrder;
-      order = [...configuredOrder];
-      for (const relPath of fallback) if (!order.includes(relPath)) order.push(relPath);
-      sortMode = config?.sortMode ?? 'entry';
-      swName = config?.title ?? '';
-      owner = config?.owner ?? '';
-      clean = config?.clean ?? DEFAULT_CLEAN;
-      fmtDocx = config?.fmtDocx ?? true;
-      fmtTxt = config?.fmtTxt ?? false;
-      outDir = config?.outDir ?? '';
-      keptThirdPartyRiskFindingIds = restoreKeptFindingIds(result.thirdPartyRisk, config?.thirdPartyRisk);
+      ({
+        files, order, sortMode, title: swName, owner, foundedDate, clean, fmtDocx, fmtTxt, outDir,
+        keptThirdPartyRiskFindingIds,
+      } = applySavedProjectConfig(result, result.savedConfig));
     }
 
     current.set({
@@ -393,6 +396,7 @@ export async function scanProject(root: string, intent: ScanIntent): Promise<voi
       sortMode,
       swName,
       owner,
+      foundedDate,
       clean,
       fmtDocx,
       fmtTxt,
@@ -451,6 +455,7 @@ export async function runProcess(): Promise<ProcessData | null> {
       orderedRelPaths: orderedIncluded(s).map((f) => f.relPath),
       title: s.swName,
       owner: s.owner || undefined,
+      foundedDate: effectiveFoundedDate(s.foundedDate),
       clean: cleanOptions(s.clean),
     }, jobId)) as ProcessData;
     if (useStore.getState().activeJobId !== jobId || data.scanSessionId !== scanSessionId) return null;
