@@ -51,7 +51,7 @@ jobs:
       matrix:
         include:
           - label: macOS x64
-            runner: macos-14
+            runner: macos-15
             script: dist:mac:x64
             app: packages/app/release/mac/CodeSucker.app
             arch: x86_64
@@ -60,7 +60,7 @@ jobs:
               packages/app/release/CodeSucker-*-mac-x64.dmg
               packages/app/release/CodeSucker-*-mac-x64.zip
           - label: macOS arm64
-            runner: macos-14
+            runner: macos-15
             script: dist:mac:arm64
             app: packages/app/release/mac-arm64/CodeSucker.app
             arch: arm64
